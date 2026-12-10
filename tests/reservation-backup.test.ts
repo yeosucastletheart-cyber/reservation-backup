@@ -44,6 +44,29 @@ describe('reservation-only backup', () => {
     expect(decryptBackup(packet, key).tables.reservations[0]?.version).toBe('9007199254740993');
     expect(encryptBackup(data, key).equals(packet)).toBe(false);
   });
+  it('preserves a same-day reservation through encrypted backup and readback', () => {
+    const data = fixture();
+    const end = '2026-10-24T04:00:00Z';
+    const reservation = data.tables.reservations[0];
+    const stay = data.tables.stays[0];
+    const schedule = data.tables.schedules[0];
+    const segment = data.tables.segments[0];
+    if (!reservation || !stay || !schedule || !segment) throw new Error('incomplete test fixture');
+
+    reservation.reservation_type = 'day_use';
+    reservation.check_out_at = end;
+    stay.reservation_type = 'day_use';
+    stay.scheduled_check_out_at = end;
+    schedule.reservation_type = 'day_use';
+    schedule.check_out_at = end;
+    segment.ends_at = end;
+
+    const key = randomBytes(32);
+    const restored = restoreReadModel(decryptBackup(encryptBackup(data, key), key), now);
+    expect(restored.tables).toEqual(data.tables);
+    reservation.check_out_at = null;
+    expect(() => validateBackup(data)).toThrow('RESERVATION_BACKUP_INVALID');
+  });
   it('rejects modified ciphertext/tag/header and wrong key without leaked details', () => {
     const key = randomBytes(32); const packet = encryptBackup(fixture(), key);
     for (const offset of [0, 15, 25, packet.length - 1]) {
